@@ -11,18 +11,17 @@ import '../../contacts/screens/contact_screen.dart';
 import '../../track/screens/track_screen.dart';
 import 'package:bsafe/features/auth/services/auth_service.dart';
 
-
 // ─── Color Palette ───────────────────────────────────────────────────────────
-const Color kNavy       = Color(0xFF1A2B6D);
-const Color kBlue       = Color(0xFF2563EB);
-const Color kBlueLight  = Color(0xFFDBEAFE);
-const Color kPink       = Color(0xFFEC4899);
-const Color kPinkLight  = Color(0xFFFCE7F3);
-const Color kPinkPale   = Color(0xFFFFF0F7);
+const Color kNavy = Color(0xFF1A2B6D);
+const Color kBlue = Color(0xFF2563EB);
+const Color kBlueLight = Color(0xFFDBEAFE);
+const Color kPink = Color(0xFFEC4899);
+const Color kPinkLight = Color(0xFFFCE7F3);
+const Color kPinkPale = Color(0xFFFFF0F7);
 const Color kBackground = Color(0xFFF5F7FF);
-const Color kCardWhite  = Color(0xFFFFFFFF);
-const Color kTextDark   = Color(0xFF1A2B6D);
-const Color kTextMuted  = Color(0xFF6B7280);
+const Color kCardWhite = Color(0xFFFFFFFF);
+const Color kTextDark = Color(0xFF1A2B6D);
+const Color kTextMuted = Color(0xFF6B7280);
 // ─────────────────────────────────────────────────────────────────────────────
 
 class HomeScreen extends StatefulWidget {
@@ -32,26 +31,24 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>with SingleTickerProviderStateMixin {
-
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final SOSService _sosService = SOSService();
   final WhatsAppService _whatsAppService = WhatsAppService();
   final LocationService _locationService = LocationService();
-  final AuthService _authService = AuthService(); 
+  final AuthService _authService = AuthService();
 
   int _selectedIndex = 0;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
-
-final List<Widget> _pages = [
-  const SizedBox(), 
-   ContactsScreen(),
-  const TrackScreen(),
-  const MapScreen(),
-  const ProfileScreen(),
-];
-
+  final List<Widget> _pages = [
+    const SizedBox(),
+    ContactsScreen(),
+    const TrackScreen(),
+    const MapScreen(),
+    const ProfileScreen(),
+  ];
 
   @override
   void initState() {
@@ -71,15 +68,15 @@ final List<Widget> _pages = [
     super.dispose();
   }
 
-Future<void> _logout() async {
-  await _authService.logout(); // signs out both Firebase + Google
-  
-  if (!mounted) return;
-  Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => const LoginScreen()),
-    (route) => false,
-  );
-}
+  Future<void> _logout() async {
+    await _authService.logout(); // signs out both Firebase + Google
+
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,53 +85,51 @@ Future<void> _logout() async {
       extendBodyBehindAppBar: true,
       appBar: _buildAppBar(),
       bottomNavigationBar: _buildBottomNav(),
-      body: _selectedIndex == 0 ? SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Hero Header ──────────────────────────────────────────────────
-            _buildHeroHeader(),
-
-            // ── Body Content ─────────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+      body: _selectedIndex == 0
+          ? SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 24),
+                  // ── Hero Header ──────────────────────────────────────────────────
+                  _buildHeroHeader(),
 
-                  // ── SOS Button ────────────────────────────────────────────
-                  _buildSOSButton(),
+                  // ── Body Content ─────────────────────────────────────────────────
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 24),
 
-                  const SizedBox(height: 28),
+                        // ── SOS Button ────────────────────────────────────────────
+                        _buildSOSButton(),
 
-                  // ── Location Card ─────────────────────────────────────────
-                  _buildLocationCard(),
+                        const SizedBox(height: 28),
 
-                  const SizedBox(height: 28),
+                        // ── Location Card ─────────────────────────────────────────
+                        _buildLocationCard(),
 
-                  // ── Quick Actions ─────────────────────────────────────────
-                  _buildSectionLabel("Quick Actions"),
-                  const SizedBox(height: 14),
-                  _buildQuickActions(),
+                        const SizedBox(height: 28),
 
-                  const SizedBox(height: 28),
+                        // ── Quick Actions ─────────────────────────────────────────
+                        _buildSectionLabel("Quick Actions"),
+                        const SizedBox(height: 14),
+                        _buildQuickActions(),
 
-                  // ── Safety Tip ────────────────────────────────────────────
-                  _buildSafetyTip(),
+                        const SizedBox(height: 28),
 
-                  const SizedBox(height: 30),
+                        // ── Safety Tip ────────────────────────────────────────────
+                        _buildSafetyTip(),
+
+                        const SizedBox(height: 30),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
-        ),
-            ): 
-            _pages[_selectedIndex],
+            )
+          : _pages[_selectedIndex],
     );
-
-
-   
   }
 
   // ─── App Bar ──────────────────────────────────────────────────────────────
@@ -172,22 +167,22 @@ Future<void> _logout() async {
       actions: [
         PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert, color: Colors.white),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           onSelected: (value) {
             switch (value) {
               case 'profile':
-               Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => const ProfileScreen()),
-  );
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                );
                 break;
               case 'settings':
-
-               Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-  );
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
                 break;
               case 'darkmode':
                 break;
@@ -208,13 +203,13 @@ Future<void> _logout() async {
             }
           },
           itemBuilder: (context) => [
-            _menuItem('profile',      Icons.person,        'Profile'),
-            _menuItem('settings',     Icons.settings,      'Settings'),
-            _menuItem('darkmode',     Icons.dark_mode,     'Dark Mode'),
-            _menuItem('notifications',Icons.notifications, 'Notifications'),
-            _menuItem('location',     Icons.location_on,   'Location Sharing'),
-            _menuItem('about',        Icons.info_outline,  'About BSafe'),
-            _menuItem('logout',       Icons.logout,        'Logout'),
+            _menuItem('profile', Icons.person, 'Profile'),
+            _menuItem('settings', Icons.settings, 'Settings'),
+            _menuItem('darkmode', Icons.dark_mode, 'Dark Mode'),
+            _menuItem('notifications', Icons.notifications, 'Notifications'),
+            _menuItem('location', Icons.location_on, 'Location Sharing'),
+            _menuItem('about', Icons.info_outline, 'About BSafe'),
+            _menuItem('logout', Icons.logout, 'Logout'),
           ],
         ),
       ],
@@ -228,9 +223,13 @@ Future<void> _logout() async {
         children: [
           Icon(icon, size: 20, color: kBlue),
           const SizedBox(width: 12),
-          Text(label,
-              style: const TextStyle(
-                  color: kTextDark, fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: const TextStyle(
+              color: kTextDark,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );
@@ -248,7 +247,7 @@ Future<void> _logout() async {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft:  Radius.circular(36),
+          bottomLeft: Radius.circular(36),
           bottomRight: Radius.circular(36),
         ),
       ),
@@ -256,8 +255,7 @@ Future<void> _logout() async {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.18),
               borderRadius: BorderRadius.circular(20),
@@ -265,10 +263,11 @@ Future<void> _logout() async {
             child: const Text(
               "🛡️  You're Protected",
               style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5),
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -301,10 +300,8 @@ Future<void> _logout() async {
         children: [
           AnimatedBuilder(
             animation: _pulseAnimation,
-            builder: (context, child) => Transform.scale(
-              scale: _pulseAnimation.value,
-              child: child,
-            ),
+            builder: (context, child) =>
+                Transform.scale(scale: _pulseAnimation.value, child: child),
             child: Container(
               width: 200,
               height: 200,
@@ -343,52 +340,57 @@ Future<void> _logout() async {
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
-  onTap: () async {
-  try {
-    // Show loading indicator
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(
-        child: CircularProgressIndicator(color: kPink),
-      ),
-    );
+                      onTap: () async {
+                        try {
+                          // Show loading indicator
+                          showDialog(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => const Center(
+                              child: CircularProgressIndicator(color: kPink),
+                            ),
+                          );
 
-    await _sosService.sendSOSToAll();
+                          await _sosService.sendSOSToAll();
 
-    // Close loading
-    if (mounted) Navigator.of(context).pop();
+                          // Close loading
+                          if (mounted) Navigator.of(context).pop();
 
-    // Success feedback
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("🚨 SOS sent to all emergency contacts!"),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 3),
-        ),
-      );
-    }
-  } catch (e) {
-    // Close loading if open
-    if (mounted) Navigator.of(context).pop();
+                          // Success feedback
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  "🚨 SOS sent to all emergency contacts!",
+                                ),
+                                backgroundColor: Colors.green,
+                                duration: Duration(seconds: 3),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          // Close loading if open
+                          if (mounted) Navigator.of(context).pop();
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-},
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.toString()),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      },
 
                       child: const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.warning_rounded,
-                              color: Colors.white, size: 36),
+                          Icon(
+                            Icons.warning_rounded,
+                            color: Colors.white,
+                            size: 36,
+                          ),
                           SizedBox(height: 4),
                           Text(
                             "SOS",
@@ -487,9 +489,10 @@ Future<void> _logout() async {
             child: const Text(
               "Live",
               style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold),
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -502,13 +505,17 @@ Future<void> _logout() async {
     return Row(
       children: [
         Container(
-            width: 4,
-            height: 18,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                  colors: [kPink, kBlue], begin: Alignment.topCenter, end: Alignment.bottomCenter),
-              borderRadius: BorderRadius.circular(4),
-            )),
+          width: 4,
+          height: 18,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [kPink, kBlue],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
         const SizedBox(width: 10),
         Text(
           label,
@@ -525,14 +532,29 @@ Future<void> _logout() async {
 
   // ─── Quick Actions ────────────────────────────────────────────────────────
   Widget _buildQuickActions() {
-    final actions = [
-      _ActionItem(Icons.phone_in_talk, "Fake call",   kBlue, kBlueLight, null),
-      () => Navigator.push(
+    final List<_ActionItem> actions = [
+      _ActionItem(
+        Icons.phone_in_talk,
+        "Fake call",
+        kBlue,
+        kBlueLight,
+        () => Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const  FakeCallSetupScreen()),
+          MaterialPageRoute(builder: (_) => const FakeCallSetupScreen()),
         ),
-      _ActionItem(Icons.warning_amber_rounded, "Emergency", kPink, kPinkLight, null),
-      _ActionItem(Icons.shield_moon_rounded,   "Safe Zones",kNavy, const Color(0xFFEEF2FF),
+      ),
+      _ActionItem(
+        Icons.warning_amber_rounded,
+        "Emergency",
+        kPink,
+        kPinkLight,
+        null,
+      ),
+      _ActionItem(
+        Icons.shield_moon_rounded,
+        "Safe Zones",
+        kNavy,
+        const Color(0xFFEEF2FF),
         () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const MapScreen()),
@@ -541,51 +563,57 @@ Future<void> _logout() async {
     ];
 
     return Row(
-      children: actions.map((a) => Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          child: GestureDetector(
-            onTap: a.onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              decoration: BoxDecoration(
-                color: kCardWhite,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: a.bgColor.withOpacity(0.4)),
-                boxShadow: [
-                  BoxShadow(
-                    color: a.color.withOpacity(0.1),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
+      children: actions
+          .map(
+            (a) => Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: GestureDetector(
+                  onTap: a.onTap,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
                     decoration: BoxDecoration(
-                      color: a.bgColor,
-                      shape: BoxShape.circle,
+                      color: kCardWhite,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: a.bgColor.withValues(alpha: 0.5),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: a.color.withOpacity(0.4),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    child: Icon(a.icon, color: a.color, size: 24),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    a.label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: kTextDark,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: a.bgColor,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(a.icon, color: a.color, size: 24),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          a.label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: kTextDark,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      )).toList(),
+          )
+          .toList(),
     );
   }
 
@@ -616,8 +644,7 @@ Future<void> _logout() async {
               color: kPink.withOpacity(0.2),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.lightbulb_outline,
-                color: kPink, size: 26),
+            child: const Icon(Icons.lightbulb_outline, color: kPink, size: 26),
           ),
           const SizedBox(width: 14),
           const Expanded(
@@ -662,12 +689,10 @@ Future<void> _logout() async {
             offset: const Offset(0, -4),
           ),
         ],
-        borderRadius:
-            const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: ClipRRect(
-        borderRadius:
-            const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         child: BottomNavigationBar(
           currentIndex: _selectedIndex,
           onTap: (i) => setState(() => _selectedIndex = i),
@@ -676,19 +701,31 @@ Future<void> _logout() async {
           selectedItemColor: kBlue,
           unselectedItemColor: Colors.grey.shade400,
           selectedLabelStyle: const TextStyle(
-              fontWeight: FontWeight.bold, fontSize: 11),
+            fontWeight: FontWeight.bold,
+            fontSize: 11,
+          ),
           unselectedLabelStyle: const TextStyle(fontSize: 11),
           items: const [
             BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded), label: "Home"),
+              icon: Icon(Icons.home_rounded),
+              label: "Home",
+            ),
             BottomNavigationBarItem(
-                icon: Icon(Icons.people_alt_rounded), label: "Contacts"),
+              icon: Icon(Icons.people_alt_rounded),
+              label: "Contacts",
+            ),
             BottomNavigationBarItem(
-                icon: Icon(Icons.location_searching), label: "Track"),
+              icon: Icon(Icons.location_searching),
+              label: "Track",
+            ),
             BottomNavigationBarItem(
-                icon: Icon(Icons.shield_rounded), label: "Safe Zones"),
+              icon: Icon(Icons.shield_rounded),
+              label: "Safe Zones",
+            ),
             BottomNavigationBarItem(
-                icon: Icon(Icons.person_rounded), label: "Account"),
+              icon: Icon(Icons.person_rounded),
+              label: "Account",
+            ),
           ],
         ),
       ),
@@ -704,5 +741,10 @@ class _ActionItem {
   final Color bgColor;
   final VoidCallback? onTap;
   const _ActionItem(
-      this.icon, this.label, this.color, this.bgColor, this.onTap);
+    this.icon,
+    this.label,
+    this.color,
+    this.bgColor,
+    this.onTap,
+  );
 }

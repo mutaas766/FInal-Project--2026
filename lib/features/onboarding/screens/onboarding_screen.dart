@@ -20,24 +20,27 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   final List<Map<String, String>> onboardingData = [
     {
-      "animation": "assets/animations/e91338b8-1184-11ee-8f04-cfddb56e2eec.lottie",
+      // got error
+      "animation": "assets/animations/staysaveeverywhere.json",
       "title": "Stay Safe Anywhere",
-      "desc": "Your personal safety companion ready when you need help."
+      "desc": "Your personal safety companion ready when you need help.",
     },
     {
-      "animation": "assets/animations/32d49a8e-5378-46c8-ab34-264e953d70e0.lottie",
+      // got error
+      "animation": "assets/animations/sharelivelocation.json",
       "title": "Share Live Location",
-      "desc": "Let your trusted contacts know where you are in real time."
+      "desc": "Let your trusted contacts know where you are in real time.",
     },
     {
       "animation": "assets/animations/safe done.json",
       "title": "One Tap SOS",
-      "desc": "Send emergency alerts instantly with your location."
+      "desc": "Send emergency alerts instantly with your location.",
     },
     {
-      "animation": "assets/animations/32d49a8e-5378-46c8-ab34-264e953d70e0.lottie",
+      // got error
+      "animation": "assets/animations/connected.json",
       "title": "Connected Protection",
-      "desc": "Stay connected with family and friends anytime."
+      "desc": "Stay connected with family and friends anytime.",
     },
   ];
 
@@ -95,10 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton(
-                    onPressed: goToLogin,
-                    child: const Text("Skip"),
-                  ),
+                  TextButton(onPressed: goToLogin, child: const Text("Skip")),
                 ],
               ),
             ),
@@ -146,7 +146,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                   color: Colors.black.withOpacity(0.08),
                                   blurRadius: 20,
                                   offset: const Offset(0, 10),
-                                )
+                                ),
                               ],
                             ),
                             child: Lottie.asset(
@@ -169,15 +169,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             ),
                           ),
                           child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.3),
-                              end: Offset.zero,
-                            ).animate(
-                              CurvedAnimation(
-                                parent: _titleController,
-                                curve: Curves.easeOut,
-                              ),
-                            ),
+                            position:
+                                Tween<Offset>(
+                                  begin: const Offset(0, 0.3),
+                                  end: Offset.zero,
+                                ).animate(
+                                  CurvedAnimation(
+                                    parent: _titleController,
+                                    curve: Curves.easeOut,
+                                  ),
+                                ),
                             child: Text(
                               item["title"]!,
                               textAlign: TextAlign.center,
@@ -202,15 +203,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             ),
                           ),
                           child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.2),
-                              end: Offset.zero,
-                            ).animate(
-                              CurvedAnimation(
-                                parent: _descController,
-                                curve: Curves.easeOut,
-                              ),
-                            ),
+                            position:
+                                Tween<Offset>(
+                                  begin: const Offset(0, 0.2),
+                                  end: Offset.zero,
+                                ).animate(
+                                  CurvedAnimation(
+                                    parent: _descController,
+                                    curve: Curves.easeOut,
+                                  ),
+                                ),
                             child: Text(
                               item["desc"]!,
                               textAlign: TextAlign.center,

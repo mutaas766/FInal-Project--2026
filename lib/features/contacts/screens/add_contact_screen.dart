@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import '../services/contact_service.dart';
+import 'contact_picker_screen.dart';
 
-
-
-// ─── Color Palette (matches HomeScreen & ContactsScreen) ─────────────────────
+// ─── Color Palette ─────────────────────────────────────────────────────────
 const Color kNavy       = Color(0xFF1A2B6D);
 const Color kBlue       = Color(0xFF2563EB);
 const Color kBlueLight  = Color(0xFFDBEAFE);
@@ -12,6 +11,7 @@ const Color kPinkLight  = Color(0xFFFCE7F3);
 const Color kBackground = Color(0xFFF5F7FF);
 const Color kTextDark   = Color(0xFF1A2B6D);
 const Color kTextMuted  = Color(0xFF6B7280);
+const Color kGreen      = Color(0xFF10B981);
 // ─────────────────────────────────────────────────────────────────────────────
 
 class AddContactScreen extends StatefulWidget {
@@ -40,6 +40,10 @@ class _AddContactScreenState extends State<AddContactScreen> {
   final ContactService _contactService = ContactService();
 
   bool isLoading = false;
+  bool _isCheckingDuplicate = false;
+  String? _duplicateWarning;
+  String? _phoneValidationError;
+  
   bool get isEditMode => widget.contactId != null;
 
   @override
@@ -50,6 +54,10 @@ class _AddContactScreenState extends State<AddContactScreen> {
       _nameController.text  = widget.existingName  ?? '';
       _phoneController.text = widget.existingPhone ?? '';
     }
+
+    // Listen for changes
+    _phoneController.addListener(_validateAndCheckDuplicate);
+    _nameController.addListener(_validatePhone);
   }
 
   @override
@@ -61,43 +69,175 @@ class _AddContactScreenState extends State<AddContactScreen> {
     super.dispose();
   }
 
+  /// Validate phone format and check for duplicates
+  Future<void> _validateAndCheckDuplicate() async {
+    final phone = _phoneController.text.trim();
+    
+    if (phone.isEmpty) {
+      setState(() {
+        _duplicateWarning = null;
+        _phoneValidationError = null;
+      });
+      return;
+    }
+
+    // Check format validity
+    if (!ContactService.isValidPhoneNumber(phone)) {
+      setState(() {
+        _phoneValidationError = 'Invalid phone format (minimum 10 digits)';
+        _duplicateWarning = null;
+      });
+      return;
+    }
+
+    setState(() => _phoneValidationError = null);
+    setState(() => _isCheckingDuplicate = true);
+
+    try {
+      // Check if contact with this phone already exists
+      final existingContact = await _contactService.findContactByPhone(phone);
+      
+      if (existingContact != null && 
+          (!isEditMode || existingContact['id'] != widget.contactId)) {
+        setState(() {
+          _duplicateWarning = "Contact '${existingContact['name']}' already has this number";
+        });
+      } else {
+        setState(() => _duplicateWarning = null);
+      }
+    } catch (e) {
+      print('Error checking duplicates: $e');
+    } finally {
+      setState(() => _isCheckingDuplicate = false);
+    }
+  }
+
+  /// Validate phone number format
+  void _validatePhone() {
+    final phone = _phoneController.text.trim();
+    
+    if (phone.isEmpty) {
+      setState(() => _phoneValidationError = null);
+      return;
+    }
+
+    if (!ContactService.isValidPhoneNumber(phone)) {
+      setState(() {
+        _phoneValidationError = 'Invalid format (min. 10 digits)';
+      });
+    } else {
+      setState(() => _phoneValidationError = null);
+    }
+  }
+
+  Future<void> _importContact() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ContactPickerScreen(),
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _nameController.text = result['name'] ?? '';
+        _phoneController.text = result['phone'] ?? '';
+      });
+    }
+  }
+
   Future<void> saveContact() async {
+    // Validation: empty fields
     if (_nameController.text.isEmpty || _phoneController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: kPink,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          content: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.white),
-              SizedBox(width: 10),
-              Text("Please fill in all fields",
-                  style: TextStyle(color: Colors.white)),
-            ],
-          ),
-        ),
-      );
+      _showErrorSnackBar('Please fill in all fields');
+      return;
+    }
+
+    // Validation: phone format
+    if (!ContactService.isValidPhoneNumber(_phoneController.text)) {
+      _showErrorSnackBar('Invalid phone number format');
+      return;
+    }
+
+    // Validation: duplicate check (add mode only)
+    if (_duplicateWarning != null && !isEditMode) {
+      _showErrorSnackBar(_duplicateWarning!);
       return;
     }
 
     setState(() => isLoading = true);
 
-    if (isEditMode) {
-      await _contactService.updateContact(
-        id:    widget.contactId!,
-        name:  _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
-      );
-    } else {
-      await _contactService.addContact(
-        name:  _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
-      );
-    }
+    try {
+      if (isEditMode) {
+        await _contactService.updateContact(
+          id:    widget.contactId!,
+          name:  _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
+        );
+        _showSuccessSnackBar('Contact updated successfully');
+      } else {
+        await _contactService.addContact(
+          name:  _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
+        );
+        _showSuccessSnackBar('Contact saved successfully');
+      }
 
-    if (!mounted) return;
-    Navigator.pop(context);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      _showErrorSnackBar(
+        e.toString().replaceAll('Exception: ', ''),
+      );
+    } finally {
+      setState(() => isLoading = false);
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: kPink,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        content: Row(
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showSuccessSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: kGreen,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        duration: const Duration(seconds: 2),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -206,6 +346,44 @@ class _AddContactScreenState extends State<AddContactScreen> {
 
                   const SizedBox(height: 32),
 
+                  // ── Import Button (only in add mode) ─────────────────────
+                  if (!isEditMode)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton(
+                          onPressed: _importContact,
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(
+                              color: kBlue,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.import_contacts_rounded,
+                                  color: kBlue, size: 20),
+                              SizedBox(width: 10),
+                              Text(
+                                "Import from Device",
+                                style: TextStyle(
+                                  color: kBlue,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
                   // ── Name Field ───────────────────────────────────────────
                   _buildLabel("Full Name"),
                   const SizedBox(height: 8),
@@ -231,6 +409,95 @@ class _AddContactScreenState extends State<AddContactScreen> {
                     inputType: TextInputType.phone,
                     onSubmit: () => saveContact(),
                   ),
+
+                  // ── Validation/Error Messages ────────────────────────────
+                  if (_phoneValidationError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: kPinkLight,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: kPink.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded,
+                                color: kPink, size: 18),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _phoneValidationError!,
+                                style: const TextStyle(
+                                  color: kPink,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // ── Duplicate Warning ────────────────────────────────────
+                  if (_duplicateWarning != null && !_isCheckingDuplicate)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: kPinkLight,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: kPink.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.info_rounded,
+                                color: kPink, size: 18),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _duplicateWarning!,
+                                style: const TextStyle(
+                                  color: kPink,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // ── Checking Indicator ──────────────────────────────────
+                  if (_isCheckingDuplicate)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(kBlue.withOpacity(0.6)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Checking for existing contacts...',
+                            style: TextStyle(
+                              color: kTextMuted.withOpacity(0.7),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
 
                   const SizedBox(height: 40),
 

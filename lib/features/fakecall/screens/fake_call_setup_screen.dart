@@ -1,6 +1,5 @@
 import 'package:bsafe/features/fakecall/screens/fake_call_incoming_screen.dart';
 import 'package:flutter/material.dart';
-import '../../../../../features/fakecall/screens/fake_call_incoming_screen.dart';
 // ─── Color Palette ────────────────────────────────────────────────────────────
 const Color kNavy       = Color(0xFF1A2B6D);
 const Color kBlue       = Color(0xFF2563EB);

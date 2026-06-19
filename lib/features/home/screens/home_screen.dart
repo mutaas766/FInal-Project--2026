@@ -11,6 +11,7 @@ import '../../contacts/screens/contact_screen.dart';
 import '../../track/screens/track_screen.dart';
 import 'package:bsafe/features/auth/services/auth_service.dart';
 
+
 // ─── Color Palette ───────────────────────────────────────────────────────────
 const Color kNavy = Color(0xFF1A2B6D);
 const Color kBlue = Color(0xFF2563EB);

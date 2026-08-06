@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 
+
 // Color constants (match your existing app)
 const Color kNavy       = Color(0xFF1A2B6D);
 const Color kBlue       = Color(0xFF2563EB);
@@ -31,12 +32,16 @@ class _ContactPickerScreenState extends State<ContactPickerScreen> {
 
   Future<void> _loadContacts() async {
     try {
-      // Request permission
-      if (await FlutterContacts.requestPermission()) {
-        // Fetch contacts
-        final contacts = await FlutterContacts.getContacts(
-          withProperties: true,
-          withPhoto: false,
+      // Request permission — current flutter_contacts API uses
+      // permissions.request(PermissionType.readWrite) instead of the old
+      // requestPermission() boolean call.
+      final status =
+          await FlutterContacts.permissions.request(PermissionType.readWrite);
+
+      if (status == PermissionStatus.granted) {
+        // getContacts(...) -> getAll(properties: ...) in the current API
+        final contacts = await FlutterContacts.getAll(
+          properties: {ContactProperty.phone},
         );
         setState(() {
           allContacts = contacts.where((c) => c.phones.isNotEmpty).toList();
@@ -73,9 +78,10 @@ class _ContactPickerScreenState extends State<ContactPickerScreen> {
       if (query.isEmpty) {
         filteredContacts = allContacts;
       } else {
+        final lowerQuery = query.toLowerCase();
         filteredContacts = allContacts
             .where((contact) =>
-                contact.displayName.toLowerCase().contains(query.toLowerCase()))
+                (contact.displayName ?? '').toLowerCase().contains(lowerQuery))
             .toList();
       }
     });
@@ -209,9 +215,12 @@ class _ContactPickerScreenState extends State<ContactPickerScreen> {
                   (context, index) {
                     final contact = filteredContacts[index];
                     final phoneNumber = _getPhoneNumber(contact);
-                    final initial = contact.displayName.isNotEmpty
-                        ? contact.displayName[0].toUpperCase()
-                        : '?';
+                    final displayName =
+                        (contact.displayName?.isNotEmpty ?? false)
+                            ? contact.displayName!
+                            : 'Unknown';
+                    final initial =
+                        displayName.isNotEmpty ? displayName[0].toUpperCase() : '?';
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -220,7 +229,7 @@ class _ContactPickerScreenState extends State<ContactPickerScreen> {
                         child: InkWell(
                           onTap: () {
                             Navigator.pop(context, {
-                              'name': contact.displayName,
+                              'name': displayName,
                               'phone': phoneNumber,
                             });
                           },
@@ -268,7 +277,7 @@ class _ContactPickerScreenState extends State<ContactPickerScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        contact.displayName,
+                                        displayName,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(

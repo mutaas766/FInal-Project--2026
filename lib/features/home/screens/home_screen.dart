@@ -1,16 +1,26 @@
 import 'package:bsafe/features/fakecall/screens/fake_call_setup_screen.dart';
 import 'package:flutter/material.dart';
+import 'dart:async';
 import '../../sos/services/sos_service.dart';
-import '../../sos/services/whatsapp_service.dart';
 import '../../location/screens/map_screen.dart';
-import '../../location/services/location_service.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../contacts/screens/contact_screen.dart';
-import '../../track/screens/track_screen.dart';
+import '../../contacts/services/contact_service.dart';
+import '../../track/screens/shared_with_screen.dart';
 import 'package:bsafe/features/auth/services/auth_service.dart';
-
+import 'package:bsafe/core/settings/app_settings.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../safety_tips/services/safety_tips_service.dart';
+import '../../safety_tips/screens/safety_tips_screen.dart';
+import '../../sos/services/voice_recorder_service.dart';
+import '../../sos/services/siren_service.dart';
+import '../../sos/services/latest_location.dart';
+import '../../sos/constant/emergency_numbers.dart';
+import '../../reports/screens/reports_map_screen.dart';
+import '../services/nearby_reports_notifier.dart';
 
 // ─── Color Palette ───────────────────────────────────────────────────────────
 const Color kNavy = Color(0xFF1A2B6D);
@@ -35,18 +45,25 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   final SOSService _sosService = SOSService();
-  final WhatsAppService _whatsAppService = WhatsAppService();
-  final LocationService _locationService = LocationService();
   final AuthService _authService = AuthService();
+  final SafetyTipsService _safetyTipsService = SafetyTipsService();
+  final VoiceRecorderService _voiceRecorder = VoiceRecorderService();
+  final SirenService _sirenService = SirenService();
+  final NearbyReportsNotifier _reportsNotifier = NearbyReportsNotifier();
+  final ContactService _contactService = ContactService();
 
   int _selectedIndex = 0;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
+  Map<String, dynamic>? _featuredTip;
+  bool _isRecording = false;
+  bool _isSosActive = false; // true while live-sharing to favorites is on
+
   final List<Widget> _pages = [
     const SizedBox(),
     ContactsScreen(),
-    const TrackScreen(),
+    const SharedWithScreen(),
     const MapScreen(),
     const ProfileScreen(),
   ];
@@ -61,22 +78,313 @@ class _HomeScreenState extends State<HomeScreen>
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.08).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+    _loadFeaturedTip();
+    _checkNearbyReportsIfEnabled();
+    _refreshLocationCache();
+  }
+
+  /// Quietly refreshes the last-known-location cache whenever the app
+  /// opens (and GPS/network are available), so if the user later loses
+  /// signal, SOS still has something recent to fall back on rather than
+  /// a fix from days ago.
+  Future<void> _refreshLocationCache() async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 8));
+      await LastLocationCache.save(pos);
+    } catch (_) {
+      // Fine — the existing cache (if any) just stays as-is.
+    }
+  }
+
+  Future<void> _checkNearbyReportsIfEnabled() async {
+    if (!AppSettings.instance.notificationsEnabled.value) return;
+    await _reportsNotifier.init();
+    await _reportsNotifier.checkForNewNearbyReports();
+  }
+
+  Future<void> _loadFeaturedTip() async {
+    await _safetyTipsService.seedDefaultTips();
+    final tip = await _safetyTipsService.getFeaturedTip();
+    if (mounted) setState(() => _featuredTip = tip);
   }
 
   @override
   void dispose() {
     _pulseController.dispose();
+    _sirenService.dispose();
     super.dispose();
   }
 
   Future<void> _logout() async {
-    await _authService.logout(); // signs out both Firebase + Google
+    await _authService.logout();
 
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
+  }
+
+  Future<void> _callNumber(String number, String label) async {
+    final uri = Uri(scheme: 'tel', path: number);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Could not launch dialer for $label.")),
+      );
+    }
+  }
+
+  // ── Send SOS via SMS (No Internet Fallback) ──────────────────────────────
+  Future<void> _sendSOSviaSMS() async {
+    try {
+      // Get current location - FIXED: use getCachedPosition()
+      final Position? position = await LastLocationCache.getCachedPosition();
+      if (position == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Could not get your location. Please enable GPS."),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      final locationUrl = 
+          'https://maps.google.com/?q=${position.latitude},${position.longitude}';
+      
+      final message = '''
+🚨 EMERGENCY SOS - NO INTERNET 🚨
+
+I need immediate help! This is an emergency.
+
+📍 My location:
+$locationUrl
+
+📱 Sent from BSafe - Safety App
+
+Please contact emergency services:
+- Police: ${EmergencyNumbers.police}
+- Ambulance: ${EmergencyNumbers.ambulance}
+- Fire: ${EmergencyNumbers.fire}
+''';
+
+      // Get emergency contacts (all contacts)
+      final contacts = await _contactService.getAllContacts();
+      
+      if (contacts.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("No contacts found. Please add emergency contacts first."),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      // Send SMS to each contact
+      int sentCount = 0;
+      for (final contact in contacts) {
+        final phone = contact['phone'] as String?;
+        if (phone != null && phone.isNotEmpty) {
+          final smsUrl = Uri.parse(
+            'sms:$phone?body=${Uri.encodeComponent(message)}',
+          );
+          if (await canLaunchUrl(smsUrl)) {
+            await launchUrl(smsUrl, mode: LaunchMode.externalApplication);
+            sentCount++;
+          }
+        }
+      }
+
+      if (sentCount > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("✅ SOS SMS sent to $sentCount contact(s)!"),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Could not send SMS. No valid phone numbers found."),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Error sending SMS: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // ── Emergency numbers sheet — shown right after SOS is sent ──────────────
+  // Real dialing always requires one user tap: no OS lets an app silently
+  // place a call without user interaction (this is a deliberate anti-abuse
+  // restriction on both Android and iOS), so this gives one-tap access to
+  // the hardcoded Somaliland emergency numbers instead of pretending to
+  // auto-dial.
+  void _showEmergencyCallSheet() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Wrap(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                child: Text(
+                  "SOS sent — call for direct help?",
+                  style: const TextStyle(
+                      color: kTextDark, fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_police, color: Colors.blue),
+                title: const Text('Call Police (888)'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _callNumber(EmergencyNumbers.police, "Police");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.medical_services, color: Colors.red),
+                title: const Text('Call Ambulance (999)'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _callNumber(EmergencyNumbers.ambulance, "Ambulance");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_fire_department, color: Colors.deepOrange),
+                title: const Text('Call Fire Brigade (555)'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _callNumber(EmergencyNumbers.fire, "Fire Brigade");
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.close, color: kTextMuted),
+                title: const Text('Not now'),
+                onTap: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ── SOS trigger: long-press only, fully automatic ─────────────────────────
+  // - Sends the alert to all contacts (WhatsApp online / SMS offline)
+  // - Starts live location sharing to favorite contacts only, updating
+  //   every ~6 seconds
+  // - Starts voice recording with visible banner + manual stop
+  // - Plays a loud siren unless the user has switched to silent mode in
+  //   Settings
+  // - Offers one-tap emergency number calling afterward
+  Future<void> _triggerSOS() async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(
+          child: CircularProgressIndicator(color: kPink),
+        ),
+      );
+
+      unawaited(_startRecordingWithFeedback());
+
+      if (AppSettings.instance.sirenEnabled.value) {
+        _sirenService.start().catchError((e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Siren could not play: $e'), backgroundColor: Colors.orange),
+            );
+          }
+        });
+      }
+
+      await _sosService.sendSOSToAll();
+
+      if (mounted) setState(() => _isSosActive = true);
+      if (mounted) Navigator.of(context).pop();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("🚨 SOS sent! Live location shared with your favorite contacts."),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+
+      if (mounted) _showEmergencyCallSheet();
+    } catch (e) {
+      if (mounted) Navigator.of(context).pop();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _startRecordingWithFeedback() async {
+    final path = await _voiceRecorder.startRecording();
+    if (path == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Could not start voice recording (check microphone permission)."),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (mounted) setState(() => _isRecording = true);
+
+    Future.delayed(VoiceRecorderService.recordingDuration, () {
+      if (mounted) setState(() => _isRecording = false);
+    });
+  }
+
+  Future<void> _stopRecordingManually() async {
+    await _voiceRecorder.stopRecording();
+    if (mounted) setState(() => _isRecording = false);
+  }
+
+  Future<void> _stopSiren() async {
+    await _sirenService.stop();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _endSosSession() async {
+    await _sirenService.stop();
+    await _voiceRecorder.stopRecording();
+    if (mounted) {
+      setState(() {
+        _isSosActive = false;
+        _isRecording = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("SOS ended.")),
+      );
+    }
   }
 
   @override
@@ -91,10 +399,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Hero Header ──────────────────────────────────────────────────
                   _buildHeroHeader(),
-
-                  // ── Body Content ─────────────────────────────────────────────────
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Column(
@@ -102,24 +407,32 @@ class _HomeScreenState extends State<HomeScreen>
                       children: [
                         const SizedBox(height: 24),
 
-                        // ── SOS Button ────────────────────────────────────────────
                         _buildSOSButton(),
+
+                        // ─── NO INTERNET - SEND AS SMS BUTTON ───
+                        const SizedBox(height: 12),
+                        _buildNoInternetSMSButton(),
+
+                        if (_isSosActive) ...[
+                          const SizedBox(height: 14),
+                          _buildSosActiveBanner(),
+                        ] else if (_isRecording) ...[
+                          const SizedBox(height: 14),
+                          _buildRecordingBanner(),
+                        ],
 
                         const SizedBox(height: 28),
 
-                        // ── Location Card ─────────────────────────────────────────
                         _buildLocationCard(),
 
                         const SizedBox(height: 28),
 
-                        // ── Quick Actions ─────────────────────────────────────────
                         _buildSectionLabel("Quick Actions"),
                         const SizedBox(height: 14),
                         _buildQuickActions(),
 
                         const SizedBox(height: 28),
 
-                        // ── Safety Tip ────────────────────────────────────────────
                         _buildSafetyTip(),
 
                         const SizedBox(height: 30),
@@ -130,6 +443,36 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             )
           : _pages[_selectedIndex],
+    );
+  }
+
+  // ─── No Internet - Send as SMS Button ─────────────────────────────────────
+  Widget _buildNoInternetSMSButton() {
+    return Center(
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ElevatedButton.icon(
+          onPressed: _sendSOSviaSMS,
+          icon: const Icon(Icons.sms, color: Colors.white, size: 20),
+          label: const Text(
+            "No Internet? Send as SMS",
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.orange.shade700,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            elevation: 3,
+          ),
+        ),
+      ),
     );
   }
 
@@ -186,10 +529,17 @@ class _HomeScreenState extends State<HomeScreen>
                 );
                 break;
               case 'darkmode':
+                // Dark mode toggle removed
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Dark mode is not available in this version")),
+                );
                 break;
               case 'notifications':
-                break;
-              case 'location':
+                final newValue = !AppSettings.instance.notificationsEnabled.value;
+                AppSettings.instance.setNotifications(newValue);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(newValue ? "Notifications enabled" : "Notifications disabled")),
+                );
                 break;
               case 'about':
                 showAboutDialog(
@@ -208,7 +558,6 @@ class _HomeScreenState extends State<HomeScreen>
             _menuItem('settings', Icons.settings, 'Settings'),
             _menuItem('darkmode', Icons.dark_mode, 'Dark Mode'),
             _menuItem('notifications', Icons.notifications, 'Notifications'),
-            _menuItem('location', Icons.location_on, 'Location Sharing'),
             _menuItem('about', Icons.info_outline, 'About BSafe'),
             _menuItem('logout', Icons.logout, 'Logout'),
           ],
@@ -258,7 +607,7 @@ class _HomeScreenState extends State<HomeScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.18),
+              color: Colors.white.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Text(
@@ -285,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen>
           Text(
             "Stay safe wherever you go",
             style: TextStyle(
-              color: Colors.white.withOpacity(0.75),
+              color: Colors.white.withValues(alpha: 0.75),
               fontSize: 14,
             ),
           ),
@@ -294,7 +643,7 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  // ─── SOS Button ───────────────────────────────────────────────────────────
+  // ─── SOS Button — now LONG-PRESS only ──────────────────────────────────────
   Widget _buildSOSButton() {
     return Center(
       child: Column(
@@ -310,8 +659,8 @@ class _HomeScreenState extends State<HomeScreen>
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    kPink.withOpacity(0.18),
-                    kPink.withOpacity(0.07),
+                    kPink.withValues(alpha: 0.18),
+                    kPink.withValues(alpha: 0.07),
                     Colors.transparent,
                   ],
                 ),
@@ -329,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: kPink.withOpacity(0.5),
+                        color: kPink.withValues(alpha: 0.5),
                         blurRadius: 30,
                         spreadRadius: 4,
                         offset: const Offset(0, 8),
@@ -341,49 +690,7 @@ class _HomeScreenState extends State<HomeScreen>
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
-                      onTap: () async {
-                        try {
-                          // Show loading indicator
-                          showDialog(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (_) => const Center(
-                              child: CircularProgressIndicator(color: kPink),
-                            ),
-                          );
-
-                          await _sosService.sendSOSToAll();
-
-                          // Close loading
-                          if (mounted) Navigator.of(context).pop();
-
-                          // Success feedback
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  "🚨 SOS sent to all emergency contacts!",
-                                ),
-                                backgroundColor: Colors.green,
-                                duration: Duration(seconds: 3),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          // Close loading if open
-                          if (mounted) Navigator.of(context).pop();
-
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(e.toString()),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                          }
-                        }
-                      },
-
+                      onLongPress: _triggerSOS,
                       child: const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -422,12 +729,121 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 10),
           Text(
-            "Tap to send emergency alert",
+            "Press and hold to send emergency alert",
             style: TextStyle(
               color: kTextMuted,
               fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── SOS Active Banner (shown after SOS fires) ─────────────────────────────
+  Widget _buildSosActiveBanner() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kPinkLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kPink.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(color: kPink, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  "SOS active",
+                  style: TextStyle(color: kTextDark, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (_isRecording)
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _stopRecordingManually,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: kPink),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    child: const Text("Stop Recording", style: TextStyle(color: kPink, fontSize: 12)),
+                  ),
+                ),
+              if (_isRecording) const SizedBox(width: 8),
+              if (_sirenService.isPlaying)
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _stopSiren,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: kPink),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                    child: const Text("Stop Siren", style: TextStyle(color: kPink, fontSize: 12)),
+                  ),
+                ),
+              if (_sirenService.isPlaying) const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _endSosSession,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPink,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  child: const Text("End SOS", style: TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Recording Banner (shown if recording without a full SOS, edge case) ──
+  Widget _buildRecordingBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: kPinkLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kPink.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: const BoxDecoration(color: kPink, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              "Recording voice…",
+              style: TextStyle(color: kTextDark, fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            onPressed: _stopRecordingManually,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              backgroundColor: kPink,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text("Stop", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -445,7 +861,7 @@ class _HomeScreenState extends State<HomeScreen>
           end: Alignment.centerRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kBlue.withOpacity(0.15)),
+        border: Border.all(color: kBlue.withValues(alpha: 0.15)),
       ),
       child: Row(
         children: [
@@ -532,6 +948,10 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   // ─── Quick Actions ────────────────────────────────────────────────────────
+  // NOTE: the "Emergency" card was removed per request — calling
+  // police/ambulance/fire is now offered automatically right after SOS
+  // fires (see _showEmergencyCallSheet), and "Share My Location" is
+  // covered by the Track screen's live sharing.
   Widget _buildQuickActions() {
     final List<_ActionItem> actions = [
       _ActionItem(
@@ -545,13 +965,6 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
       _ActionItem(
-        Icons.warning_amber_rounded,
-        "Emergency",
-        kPink,
-        kPinkLight,
-        null,
-      ),
-      _ActionItem(
         Icons.shield_moon_rounded,
         "Safe Zones",
         kNavy,
@@ -559,6 +972,16 @@ class _HomeScreenState extends State<HomeScreen>
         () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const MapScreen()),
+        ),
+      ),
+      _ActionItem(
+        Icons.add_location_alt_outlined,
+        "Report",
+        Colors.deepOrange,
+        const Color(0xFFFFF1EA),
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ReportsMapScreen()),
         ),
       ),
     ];
@@ -581,7 +1004,7 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: a.color.withOpacity(0.4),
+                          color: a.color.withValues(alpha: 0.4),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -620,6 +1043,11 @@ class _HomeScreenState extends State<HomeScreen>
 
   // ─── Safety Tip ───────────────────────────────────────────────────────────
   Widget _buildSafetyTip() {
+    final title = _featuredTip?['title']?.toString() ?? 'Safety Tip';
+    final tip = _featuredTip?['tip']?.toString() ??
+        'Always keep trusted contacts updated when traveling alone.';
+    final moreInfoUrl = _featuredTip?['moreInfoUrl']?.toString();
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -631,48 +1059,88 @@ class _HomeScreenState extends State<HomeScreen>
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: kNavy.withOpacity(0.3),
+            color: kNavy.withValues(alpha: 0.3),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: kPink.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(14),
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SafetyTipsScreen()),
             ),
-            child: const Icon(Icons.lightbulb_outline, color: kPink, size: 26),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  "Safety Tip",
-                  style: TextStyle(
-                    color: kPink,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: kPink.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(14),
                   ),
+                  child: const Icon(Icons.lightbulb_outline, color: kPink, size: 26),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  "Always keep trusted contacts updated when traveling alone.",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    height: 1.4,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            title.toUpperCase(),
+                            style: const TextStyle(
+                              color: kPink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          const Spacer(),
+                          const Icon(Icons.chevron_right, color: Colors.white54, size: 18),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tip,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
+          if (moreInfoUrl != null && moreInfoUrl.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () async {
+                final uri = Uri.tryParse(moreInfoUrl);
+                if (uri != null && await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+              child: const Padding(
+                padding: EdgeInsets.only(left: 54),
+                child: Text(
+                  "Learn more →",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -685,7 +1153,7 @@ class _HomeScreenState extends State<HomeScreen>
         color: kCardWhite,
         boxShadow: [
           BoxShadow(
-            color: kNavy.withOpacity(0.1),
+            color: kNavy.withValues(alpha: 0.1),
             blurRadius: 20,
             offset: const Offset(0, -4),
           ),
@@ -707,26 +1175,11 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           unselectedLabelStyle: const TextStyle(fontSize: 11),
           items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_rounded),
-              label: "Home",
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.people_alt_rounded),
-              label: "Contacts",
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.location_searching),
-              label: "Track",
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.shield_rounded),
-              label: "Safe Zones",
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_rounded),
-              label: "Account",
-            ),
+            BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: "Home"),
+            BottomNavigationBarItem(icon: Icon(Icons.people_alt_rounded), label: "Contacts"),
+            BottomNavigationBarItem(icon: Icon(Icons.people_outline), label: "Shared"),
+            BottomNavigationBarItem(icon: Icon(Icons.shield_rounded), label: "Safe Zones"),
+            BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: "Account"),
           ],
         ),
       ),

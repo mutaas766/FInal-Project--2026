@@ -30,26 +30,38 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
-  flutter_contacts: ^1.1.1
-  google_fonts: ^6.2.1
-  smooth_page_indicator: ^1.2.1
-  google_sign_in: ^6.2.1
+  pdf: ^3.11.1
+  
+  
+  flutter_local_notifications: ^22.2.0
+  flutter_launcher_icons:
+  connectivity_plus: ^7.3.1
+  path_provider: ^2.1.4
+  flutter_contacts: ^2.3.0
+  google_fonts: ^8.2.0
+  smooth_page_indicator: ^2.0.1
+  google_sign_in: ^7.2.0
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.5
   lottie: ^3.3.3
-  firebase_core: ^2.32.0
-  firebase_auth: ^4.20.0
-  cloud_firestore: ^4.17.5
-  geolocator: ^12.0.0
+  firebase_core: ^4.12.1
+  firebase_auth: ^6.5.6
+  cloud_firestore: ^6.7.1
+  geolocator: ^14.0.3
   permission_handler: ^12.0.3
   url_launcher: ^6.3.2
   google_maps_flutter: ^2.14.2
   flutter_map: ^8.3.0
-  latlong2: ^0.9.1
+  latlong2: ^0.10.1
   http: ^1.2.0
   vibration: ^3.0.0
   audioplayers: ^6.0.0
+  image_picker: ^1.1.2
+  firebase_storage: ^13.4.5
+  printing: ^5.15.0
+  record: ^7.1.1
+shared_preferences: ^2.3.3
+  
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -58,19 +70,37 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.4
+
+
+
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
 flutter:
+
+
+  uses-material-design: true
+
+  assets:
+    - assets/icon/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#1A2B6D"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  min_sdk_android: 21
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -86,7 +116,6 @@ flutter:
 
   # Add this block to register your logo
   assets:
-    - assets/images/FullLogo.png
     - assets/images/onboarding1.jpeg
     - assets/images/onboarding2.jpeg
     - assets/images/onboarding3.jpeg
@@ -95,6 +124,8 @@ flutter:
     - assets/animations/sharelivelocation.json
     - assets/animations/safe done.json
     - assets/animations/connected.json
+    - assets/icon/app_icon.png
+     -assets/sounds
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

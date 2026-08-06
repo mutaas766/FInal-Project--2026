@@ -1,10 +1,28 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+
+  bool _googleSignInInitialized = false;
+
+  /// Must be called once before any Google sign-in attempt (e.g. in main()
+  /// or lazily on first use, as done here). google_sign_in v7 requires
+  /// explicit initialization before `authenticate()` can be used.
+  Future<void> _ensureGoogleSignInInitialized() async {
+    if (_googleSignInInitialized) return;
+
+    await _googleSignIn.initialize(
+      // Web client ID (client_type: 3 in google-services.json) — required
+      // on Android for google_sign_in v7 to be able to produce a usable
+      // idToken/accessToken pair for Firebase.
+      serverClientId:
+          '93596798489-ct3pb5cich6vnd7ogqrbccjq5n1v9o26.apps.googleusercontent.com',
+    );
+
+    _googleSignInInitialized = true;
+  }
 
   // ==================== EMAIL/PASSWORD ====================
 
@@ -48,26 +66,37 @@ class AuthService {
   /// Sign in with Google
   Future<User?> signInWithGoogle() async {
     try {
-      // Trigger Google Sign-In popup
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      await _ensureGoogleSignInInitialized();
 
-      if (googleUser == null) {
-        return null; // User cancelled
-      }
+      // v7: authenticate() replaces signIn(). It throws
+      // GoogleSignInException (with code GoogleSignInExceptionCode.canceled)
+      // instead of returning null when the user cancels.
+      final GoogleSignInAccount googleUser =
+          await _googleSignIn.authenticate();
 
-      // Get auth details
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      // v7 splits authentication (identity) from authorization (tokens).
+      // authentication only carries the idToken now.
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
 
-      // Create credential
+      // Access token for Firebase comes from the authorization client,
+      // requesting the scopes you need (email/profile are default scopes).
+      final GoogleSignInClientAuthorization? authorization =
+          await googleUser.authorizationClient.authorizationForScopes(
+        ['email', 'profile'],
+      );
+
       final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
+        accessToken: authorization?.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      // Sign in to Firebase with credential
       final result = await _auth.signInWithCredential(credential);
       return result.user;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return null; // User cancelled — same behavior as old null return
+      }
+      rethrow;
     } on FirebaseAuthException {
       rethrow;
     } catch (e) {

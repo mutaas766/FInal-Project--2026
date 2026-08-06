@@ -83,7 +83,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.15),
+                      color: Colors.white.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.arrow_back,
@@ -101,7 +101,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                             fontWeight: FontWeight.bold)),
                     Text('Set up your escape call',
                         style: TextStyle(
-                            color: Colors.white.withOpacity(0.75),
+                            color: Colors.white.withValues(alpha: 0.75),
                             fontSize: 13)),
                   ],
                 ),
@@ -138,7 +138,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide:
-                            BorderSide(color: kBlue.withOpacity(0.2)),
+                            BorderSide(color: kBlue.withValues(alpha: 0.2)),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -158,7 +158,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                     decoration: BoxDecoration(
                       color: kCardWhite,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: kBlue.withOpacity(0.1)),
+                      border: Border.all(color: kBlue.withValues(alpha: 0.1)),
                     ),
                     child: GridView.count(
                       crossAxisCount: 6,
@@ -176,7 +176,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: selected
-                                  ? kBlue.withOpacity(0.15)
+                                  ? kBlue.withValues(alpha: 0.15)
                                   : kBackground,
                               border: Border.all(
                                 color:
@@ -204,7 +204,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                     decoration: BoxDecoration(
                       color: kCardWhite,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: kBlue.withOpacity(0.1)),
+                      border: Border.all(color: kBlue.withValues(alpha: 0.1)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -224,7 +224,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                               border: Border.all(
                                 color: selected
                                     ? kBlue
-                                    : kBlue.withOpacity(0.2),
+                                    : kBlue.withValues(alpha: 0.2),
                               ),
                             ),
                             child: Text(
@@ -265,7 +265,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                           height: 52,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.white.withOpacity(0.15),
+                            color: Colors.white.withValues(alpha: 0.15),
                           ),
                           child: Center(
                             child: Text(_selectedAvatar,
@@ -288,7 +288,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                             Text(
                               'Incoming call in ${_delaySeconds}s',
                               style: TextStyle(
-                                  color: Colors.white.withOpacity(0.7),
+                                  color: Colors.white.withValues(alpha: 0.7),
                                   fontSize: 12),
                             ),
                           ],
@@ -297,7 +297,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.green.withOpacity(0.2),
+                            color: Colors.green.withValues(alpha: 0.2),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(Icons.call,
@@ -323,7 +323,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
-                            color: kBlue.withOpacity(0.35),
+                            color: kBlue.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 5),
                           ),

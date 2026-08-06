@@ -5,29 +5,32 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
+  LocationService._internal();
+  static final LocationService _instance = LocationService._internal();
+  factory LocationService() => _instance;
+
   StreamSubscription<Position>? _positionStream;
 
-  Future<void> startSharingLocation() async {
+  bool get isSharing => _positionStream != null;
 
-    LocationPermission permission =
-        await Geolocator.requestPermission();
+  Future<void> startSharingLocation() async {
+    if (_positionStream != null) return; // already sharing, avoid duplicate streams
+
+    LocationPermission permission = await Geolocator.requestPermission();
 
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       return;
     }
 
-    final uid =
-        FirebaseAuth.instance.currentUser!.uid;
+    final uid = FirebaseAuth.instance.currentUser!.uid;
 
-    _positionStream =
-        Geolocator.getPositionStream(
+    _positionStream = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: 10,
       ),
     ).listen((Position position) async {
-
       await FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
@@ -41,7 +44,8 @@ class LocationService {
     });
   }
 
-  void stopSharingLocation() {
-    _positionStream?.cancel();
+  Future<void> stopSharingLocation() async {
+    await _positionStream?.cancel();
+    _positionStream = null;
   }
 }

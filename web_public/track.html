@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>BSafe — Live Location</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --navy: #1A2B6D;
+    --blue: #2563EB;
+    --blue-light: #DBEAFE;
+    --pink: #EC4899;
+    --pink-light: #FCE7F3;
+    --bg: #F5F7FF;
+    --card: #FFFFFF;
+    --text-dark: #1A2B6D;
+    --text-muted: #6B7280;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text-dark);
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  /* ── Top status card ── */
+  header {
+    background: linear-gradient(135deg, var(--navy), #3B4FD8 55%, #BE3A8E);
+    padding: 20px 20px 26px;
+    color: white;
+    position: relative;
+    z-index: 10;
+    box-shadow: 0 8px 24px rgba(26, 43, 109, 0.25);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    opacity: 0.85;
+    margin-bottom: 14px;
+  }
+
+  .brand .dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--pink), var(--blue));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+  }
+
+  .status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .status-text h1 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  .status-text p {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.8;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.12);
+  }
+
+  .badge.live {
+    background: rgba(34, 197, 94, 0.22);
+    border-color: rgba(74, 222, 128, 0.6);
+    color: #86efac;
+  }
+
+  .badge .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(1.4); }
+  }
+
+  /* ── Map ── */
+  #map {
+    flex: 1;
+    width: 100%;
+    z-index: 1;
+  }
+
+  /* Custom marker */
+  .marker-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .marker-core {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--blue);
+    border: 3px solid white;
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25), 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  /* ── Footer ── */
+  footer {
+    background: var(--card);
+    padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 -4px 16px rgba(26, 43, 109, 0.08);
+    z-index: 10;
+  }
+
+  footer .last-update {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  footer .powered {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  /* ── Overlay states (loading / error / stopped) ── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    padding: 32px;
+  }
+
+  .overlay-card {
+    background: var(--card);
+    border-radius: 22px;
+    padding: 32px 28px;
+    text-align: center;
+    max-width: 340px;
+    box-shadow: 0 12px 32px rgba(26, 43, 109, 0.12);
+  }
+
+  .overlay-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--blue-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    font-size: 26px;
+  }
+
+  .overlay-card.stopped .overlay-icon {
+    background: var(--pink-light);
+  }
+
+  .overlay-card h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    color: var(--text-dark);
+  }
+
+  .overlay-card p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .spinner {
+    width: 22px;
+    height: 22px;
+    border: 3px solid var(--blue-light);
+    border-top-color: var(--blue);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <span class="dot">🛡️</span>
+      <span>BSAFE LIVE TRACKING</span>
+    </div>
+    <div class="status-row">
+      <div class="status-text">
+        <h1 id="titleText">Following live location</h1>
+        <p id="subtitleText">Waiting for the first update…</p>
+      </div>
+      <div class="badge" id="statusBadge">
+        <span class="pulse"></span>
+        <span id="statusLabel">Connecting</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="map"></div>
+
+  <footer>
+    <span class="last-update" id="lastUpdateText">—</span>
+    <span class="powered">BSafe</span>
+  </footer>
+</div>
+
+<!-- Loading overlay -->
+<div class="overlay" id="loadingOverlay">
+  <div class="overlay-card">
+    <div class="spinner"></div>
+    <h2>Connecting to live location…</h2>
+    <p>This only takes a moment.</p>
+  </div>
+</div>
+
+<!-- Error overlay (no session ID / invalid link) -->
+<div class="overlay hidden" id="errorOverlay">
+  <div class="overlay-card stopped">
+    <div class="overlay-icon">⚠️</div>
+    <h2>Link not found</h2>
+    <p>This tracking link is invalid or has expired. Ask them to send a new one.</p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script>
+  // ─────────────────────────────────────────────────────────────────────
+  // IMPORTANT: replace this with your actual Firebase project config,
+  // found in the Firebase console under Project Settings → General →
+  // "Your apps" → SDK setup and configuration. This is the same config
+  // your Flutter app's firebase_options.dart already has — just the web
+  // values, safe to expose publicly (this is standard for Firebase web
+  // apps; access is controlled by Firestore security rules, not by
+  // hiding this config).
+  // ─────────────────────────────────────────────────────────────────────
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  // ── Read session ID from ?id= query param ──
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = params.get('id');
+
+  const loadingOverlay = document.getElementById('loadingOverlay');
+  const errorOverlay = document.getElementById('errorOverlay');
+  const statusBadge = document.getElementById('statusBadge');
+  const statusLabel = document.getElementById('statusLabel');
+  const subtitleText = document.getElementById('subtitleText');
+  const lastUpdateText = document.getElementById('lastUpdateText');
+
+  if (!sessionId) {
+    loadingOverlay.classList.add('hidden');
+    errorOverlay.classList.remove('hidden');
+  } else {
+    let map = null;
+    let marker = null;
+    let firstUpdate = true;
+
+    const markerIcon = L.divIcon({
+      className: '',
+      html: '<div class="marker-wrap"><div class="marker-core"></div></div>',
+      iconSize: [22, 22],
+    });
+
+    function initMap(lat, lng) {
+      map = L.map('map', { zoomControl: true }).setView([lat, lng], 15);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(map);
+      marker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
+    }
+
+    function timeAgo(date) {
+      const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+      if (seconds < 10) return 'just now';
+      if (seconds < 60) return `${seconds}s ago`;
+      const minutes = Math.floor(seconds / 60);
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      return `${hours}h ago`;
+    }
+
+    let lastUpdateDate = null;
+    setInterval(() => {
+      if (lastUpdateDate) {
+        lastUpdateText.textContent = `Updated ${timeAgo(lastUpdateDate)}`;
+      }
+    }, 1000);
+
+    db.collection('live_sessions').doc(sessionId)
+      .onSnapshot((doc) => {
+        if (!doc.exists) {
+          loadingOverlay.classList.add('hidden');
+          errorOverlay.classList.remove('hidden');
+          return;
+        }
+
+        const data = doc.data();
+        loadingOverlay.classList.add('hidden');
+
+        const lat = data.latitude;
+        const lng = data.longitude;
+        const active = data.active;
+        lastUpdateDate = data.lastUpdate ? data.lastUpdate.toDate() : new Date();
+
+        if (firstUpdate) {
+          initMap(lat, lng);
+          firstUpdate = false;
+        } else if (map && marker) {
+          marker.setLatLng([lat, lng]);
+          map.panTo([lat, lng]);
+        }
+
+        if (active) {
+          statusBadge.classList.add('live');
+          statusLabel.textContent = 'Live';
+          subtitleText.textContent = 'Location updates automatically';
+        } else {
+          statusBadge.classList.remove('live');
+          statusLabel.textContent = 'Stopped';
+          subtitleText.textContent = 'Sharing has ended — showing last known location';
+        }
+      }, (error) => {
+        loadingOverlay.classList.add('hidden');
+        errorOverlay.classList.remove('hidden');
+        console.error('Error loading tracking session:', error);
+      });
+  }
+</script>
+
+</body>
+</html>

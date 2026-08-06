@@ -19,25 +19,23 @@ class ContactService {
     required String phone,
   }) async {
     try {
-      // Validate inputs
       if (name.trim().isEmpty || phone.trim().isEmpty) {
         throw Exception('Name and phone cannot be empty');
       }
 
       final normalizedPhone = _normalizePhoneNumber(phone);
 
-      // Check for duplicate before adding
       final existingContact = await findContactByPhone(normalizedPhone);
       if (existingContact != null) {
         throw Exception(
             'Contact with this phone number already exists: ${existingContact['name']}');
       }
 
-      // Add to Firestore
       await _contactsCollection.add({
         'name': name.trim(),
         'phone': normalizedPhone,
         'displayPhone': formatPhoneNumber(normalizedPhone),
+        'favorite': false,
         'createdAt': Timestamp.now(),
         'updatedAt': Timestamp.now(),
       });
@@ -48,7 +46,6 @@ class ContactService {
   }
 
   // ─── Get All Contacts (Stream) ──────────────────────────────────────────
-  /// Real-time stream of all contacts ordered by creation date
   Stream<QuerySnapshot> getContacts() {
     try {
       return _contactsCollection
@@ -61,7 +58,6 @@ class ContactService {
   }
 
   // ─── Get All Contacts (Future) ──────────────────────────────────────────
-  /// Get all contacts as a future (for one-time fetch)
   Future<List<Map<String, dynamic>>> getAllContacts() async {
     try {
       final snapshot = await _contactsCollection
@@ -80,8 +76,40 @@ class ContactService {
     }
   }
 
+  // ─── Get Favorite Contacts ──────────────────────────────────────────────
+  /// Contacts marked as favorite — these are the ones live location
+  /// sharing gets sent to during an SOS, rather than every contact.
+  Future<List<Map<String, dynamic>>> getFavoriteContacts() async {
+    try {
+      final snapshot =
+          await _contactsCollection.where('favorite', isEqualTo: true).get();
+
+      return snapshot.docs
+          .map((doc) => {
+                'id': doc.id,
+                ...doc.data() as Map<String, dynamic>,
+              })
+          .toList();
+    } catch (e) {
+      print('Error getting favorite contacts: $e');
+      rethrow;
+    }
+  }
+
+  // ─── Toggle Favorite ────────────────────────────────────────────────────
+  Future<void> toggleFavorite(String contactId, bool currentValue) async {
+    try {
+      await _contactsCollection.doc(contactId).update({
+        'favorite': !currentValue,
+        'updatedAt': Timestamp.now(),
+      });
+    } catch (e) {
+      print('Error toggling favorite: $e');
+      rethrow;
+    }
+  }
+
   // ─── Search Contacts ────────────────────────────────────────────────────
-  /// Search contacts by name (case-insensitive)
   Future<List<Map<String, dynamic>>> searchContacts(String query) async {
     try {
       if (query.isEmpty) {
@@ -111,8 +139,6 @@ class ContactService {
   }
 
   // ─── Find Contact by Phone ──────────────────────────────────────────────
-  /// Find a contact by phone number (normalized)
-  /// Returns contact data if found, null otherwise
   Future<Map<String, dynamic>?> findContactByPhone(String phone) async {
     try {
       final normalizedPhone = _normalizePhoneNumber(phone);
@@ -138,7 +164,6 @@ class ContactService {
   }
 
   // ─── Find Contact by Name ───────────────────────────────────────────────
-  /// Find a contact by name (exact match)
   Future<Map<String, dynamic>?> findContactByName(String name) async {
     try {
       final snapshot = await _contactsCollection
@@ -162,28 +187,24 @@ class ContactService {
   }
 
   // ─── Update Contact ────────────────────────────────────────────────────
-  /// Update an existing contact
   Future<void> updateContact({
     required String id,
     required String name,
     required String phone,
   }) async {
     try {
-      // Validate inputs
       if (name.trim().isEmpty || phone.trim().isEmpty) {
         throw Exception('Name and phone cannot be empty');
       }
 
       final normalizedPhone = _normalizePhoneNumber(phone);
 
-      // Check for duplicate (excluding current contact)
       final existingContact = await findContactByPhone(normalizedPhone);
       if (existingContact != null && existingContact['id'] != id) {
         throw Exception(
             'Another contact with this phone number already exists');
       }
 
-      // Update in Firestore
       await _contactsCollection.doc(id).update({
         'name': name.trim(),
         'phone': normalizedPhone,
@@ -197,7 +218,6 @@ class ContactService {
   }
 
   // ─── Delete Contact ────────────────────────────────────────────────────
-  /// Delete a contact by ID
   Future<void> deleteContact(String contactId) async {
     try {
       await _contactsCollection.doc(contactId).delete();
@@ -208,7 +228,6 @@ class ContactService {
   }
 
   // ─── Delete Multiple Contacts ──────────────────────────────────────────
-  /// Batch delete multiple contacts
   Future<void> deleteMultipleContacts(List<String> contactIds) async {
     try {
       final batch = _firestore.batch();
@@ -225,7 +244,6 @@ class ContactService {
   }
 
   // ─── Get Contact by ID ──────────────────────────────────────────────────
-  /// Get a single contact by its ID
   Future<Map<String, dynamic>?> getContactById(String contactId) async {
     try {
       final snapshot = await _contactsCollection.doc(contactId).get();
@@ -245,7 +263,6 @@ class ContactService {
   }
 
   // ─── Count Contacts ────────────────────────────────────────────────────
-  /// Get total number of contacts
   Future<int> getContactCount() async {
     try {
       final snapshot = await _contactsCollection.count().get();
@@ -257,18 +274,21 @@ class ContactService {
   }
 
   // ─── Device Contact Integration ────────────────────────────────────────
-  /// Get contacts from device
-  /// Requires READ_CONTACTS permission
+  /// Updated for the current flutter_contacts API:
+  /// - requestPermission() -> permissions.request(PermissionType.readWrite)
+  /// - getContacts(...)    -> getAll(properties: ...)
+  /// - contact.phones.first.number is unaffected, but displayName is now
+  ///   nullable, handled with the `?? ''` fallback below.
   Future<List<Contact>> getDeviceContacts() async {
     try {
-      // Request permission
-      if (await FlutterContacts.requestPermission()) {
-        final contacts = await FlutterContacts.getContacts(
-          withProperties: true,
-          withPhoto: false,
+      final status =
+          await FlutterContacts.permissions.request(PermissionType.readWrite);
+
+      if (status == PermissionStatus.granted) {
+        final contacts = await FlutterContacts.getAll(
+          properties: {ContactProperty.phone},
         );
 
-        // Filter to only contacts with phone numbers
         return contacts.where((c) => c.phones.isNotEmpty).toList();
       }
 
@@ -280,7 +300,6 @@ class ContactService {
   }
 
   // ─── Check Device Contact Exists ───────────────────────────────────────
-  /// Check if a phone number exists in device contacts
   Future<bool> existsInDeviceContacts(String phone) async {
     try {
       final normalizedPhone = _normalizePhoneNumber(phone);
@@ -296,9 +315,6 @@ class ContactService {
   }
 
   // ─── Sync Device Contacts with App ─────────────────────────────────────
-  /// Import device contacts to app
-  /// Only imports contacts not already in app
-  /// Returns count of contacts imported
   Future<int> syncDeviceContacts() async {
     try {
       final deviceContacts = await getDeviceContacts();
@@ -307,16 +323,15 @@ class ContactService {
       for (final contact in deviceContacts) {
         if (contact.phones.isNotEmpty) {
           final phone = _normalizePhoneNumber(contact.phones.first.number);
-          final name = contact.displayName;
+          final name = contact.displayName ?? '';
 
-          // Check if already exists
           final exists = await findContactByPhone(phone);
           if (exists == null) {
-            // Add to Firestore
             await _contactsCollection.add({
               'name': name,
               'phone': phone,
               'displayPhone': formatPhoneNumber(phone),
+              'favorite': false,
               'createdAt': Timestamp.now(),
               'updatedAt': Timestamp.now(),
               'source': 'device_sync',
@@ -334,25 +349,19 @@ class ContactService {
   }
 
   // ─── Phone Number Utilities ────────────────────────────────────────────
-  /// Normalize phone number for storage and comparison
-  /// Removes all formatting, keeps only digits and + sign
   static String _normalizePhoneNumber(String phone) {
     return phone.replaceAll(RegExp(r'[^\d+]'), '').trim();
   }
 
-  /// Format phone number for display
-  /// Example: Somalia format for +252
   static String formatPhoneNumber(String phone) {
     final normalized = _normalizePhoneNumber(phone);
 
-    // Somalia format: +252 XX XXX XXXX
     if (normalized.startsWith('+252')) {
       if (normalized.length == 13) {
         return '${normalized.substring(0, 4)} ${normalized.substring(4, 6)} ${normalized.substring(6, 9)} ${normalized.substring(9)}';
       }
     }
 
-    // Default format: +XXX XXXXXXXXXX
     if (normalized.startsWith('+') && normalized.length > 1) {
       final countryCode = normalized.substring(0, 4);
       final rest = normalized.substring(4);
@@ -362,15 +371,12 @@ class ContactService {
     return normalized;
   }
 
-  /// Validate phone number format
   static bool isValidPhoneNumber(String phone) {
     final normalized = _normalizePhoneNumber(phone);
-    // Must have at least 10 digits (including country code)
     return normalized.replaceAll('+', '').length >= 10;
   }
 
   // ─── Advanced Queries ──────────────────────────────────────────────────
-  /// Get recently added contacts (last N contacts)
   Future<List<Map<String, dynamic>>> getRecentContacts({int limit = 10}) async {
     try {
       final snapshot = await _contactsCollection
@@ -390,7 +396,6 @@ class ContactService {
     }
   }
 
-  /// Get frequently contacted (if you add a call count field)
   Future<List<Map<String, dynamic>>> getMostContacted({int limit = 10}) async {
     try {
       final snapshot = await _contactsCollection
@@ -410,7 +415,6 @@ class ContactService {
     }
   }
 
-  /// Batch update contacts
   Future<void> updateMultipleContacts(
       Map<String, Map<String, dynamic>> updates) async {
     try {
@@ -431,7 +435,6 @@ class ContactService {
   }
 
   // ─── Cleanup ────────────────────────────────────────────────────────────
-  /// Delete all contacts for current user (use with caution!)
   Future<void> deleteAllContacts() async {
     try {
       final batch = _firestore.batch();

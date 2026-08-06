@@ -229,9 +229,9 @@ class _FakeCallIncomingScreenState
             height: 120,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               border: Border.all(
-                  color: Colors.white.withOpacity(0.3), width: 3),
+                  color: Colors.white.withValues(alpha: 0.3), width: 3),
             ),
             child: Center(
               child: Text(widget.callerAvatar,
@@ -258,7 +258,7 @@ class _FakeCallIncomingScreenState
           padding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(20),
           ),
           child: const Text(
@@ -311,7 +311,7 @@ class _FakeCallIncomingScreenState
           height: 110,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
           ),
           child: Center(
             child: Text(widget.callerAvatar,
@@ -420,4 +420,4 @@ class _FakeCallIncomingScreenState
       ],
     );
   }
-}
+} 

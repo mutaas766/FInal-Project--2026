@@ -152,7 +152,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: kBlue.withOpacity(0.15)),
+              borderSide: BorderSide(color: kBlue.withValues(alpha: 0.15)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -192,7 +192,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   height: 64,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                   ),
                   child: const Icon(Icons.person_add_outlined,
                       color: Colors.white, size: 32),
@@ -211,7 +211,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Text(
                   "Join us to stay safe 🛡️",
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                     fontSize: 15,
                   ),
                 ),
@@ -274,7 +274,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: kBlue.withOpacity(0.35),
+                            color: kBlue.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 5),
                           ),
@@ -306,7 +306,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Row(
                     children: [
                       Expanded(
-                          child: Divider(color: kTextMuted.withOpacity(0.3))),
+                          child: Divider(color: kTextMuted.withValues(alpha: 0.3))),
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: Text("OR",
@@ -316,7 +316,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 fontSize: 12)),
                       ),
                       Expanded(
-                          child: Divider(color: kTextMuted.withOpacity(0.3))),
+                          child: Divider(color: kTextMuted.withValues(alpha: 0.3))),
                     ],
                   ),
 
@@ -330,7 +330,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onPressed: loading ? null : _handleGoogleRegister,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: kCardWhite,
-                        side: BorderSide(color: kBlue.withOpacity(0.3)),
+                        side: BorderSide(color: kBlue.withValues(alpha: 0.3)),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                       ),

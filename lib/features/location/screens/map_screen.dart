@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import '../../safe zones/models/safe_zone_model.dart';
+import '../../safe zones/data/hargeisa_safe_zones.dart';
 
 // ─── Color Palette ────────────────────────────────────────────────────────────
 const Color kNavy       = Color(0xFF1A2B6D);
@@ -16,13 +17,6 @@ const Color kTextDark   = Color(0xFF1A2B6D);
 const Color kTextMuted  = Color(0xFF6B7280);
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _Place {
-  final LatLng point;
-  final String name;
-  final String type; // 'hospital' | 'pharmacy' | 'police'
-  const _Place({required this.point, required this.name, required this.type});
-}
-
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -34,173 +28,178 @@ class _MapScreenState extends State<MapScreen> {
   final MapController _mapController = MapController();
 
   LatLng? _currentPosition;
-  List<_Place> _places = [];
-  bool _loadingPlaces = false;
-  String _activeFilter = 'all'; // all | hospital | pharmacy | police
+  bool _loading = true;
+  bool _locationError = false;
+  String _locationErrorMessage = '';
+
+  // 'all' | one of SafeZoneType.name
+  String _activeFilter = 'all';
 
   @override
   void initState() {
     super.initState();
-    _getLiveLocation();
+    _init();
   }
 
-  Future<void> _getLiveLocation() async {
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    setState(() => _loading = true);
+
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
+    if (!serviceEnabled) {
+      setState(() {
+        _locationError = true;
+        _locationErrorMessage = 'Location services are turned off. Enable GPS to sort by distance.';
+        _loading = false;
+      });
+      return;
+    }
 
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return;
+      if (permission == LocationPermission.denied) {
+        setState(() {
+          _locationError = true;
+          _locationErrorMessage = 'Location permission denied. Showing all places (unsorted).';
+          _loading = false;
+        });
+        return;
+      }
     }
-    if (permission == LocationPermission.deniedForever) return;
-
-    // Get initial position first
-    final pos = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-    );
-
-    if (!mounted) return;
-    setState(() => _currentPosition = LatLng(pos.latitude, pos.longitude));
-    _mapController.move(_currentPosition!, 15);
-    _fetchNearbyPlaces(_currentPosition!);
-
-    // Then stream updates
-    Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 50,
-      ),
-    ).listen((position) {
-      if (!mounted) return;
-      setState(
-          () => _currentPosition = LatLng(position.latitude, position.longitude));
-    });
-  }
-
-  Future<void> _fetchNearbyPlaces(LatLng center) async {
-    setState(() => _loadingPlaces = true);
-
-    // 2km radius around user
-    final double radius = 2000;
-    final double lat = center.latitude;
-    final double lon = center.longitude;
-
-    // Overpass API query — finds hospitals, pharmacies, police stations
-    final query = '''
-[out:json][timeout:25];
-(
-  node["amenity"="hospital"](around:$radius,$lat,$lon);
-  way["amenity"="hospital"](around:$radius,$lat,$lon);
-  node["amenity"="pharmacy"](around:$radius,$lat,$lon);
-  way["amenity"="pharmacy"](around:$radius,$lat,$lon);
-  node["amenity"="police"](around:$radius,$lat,$lon);
-  way["amenity"="police"](around:$radius,$lat,$lon);
-  node["amenity"="clinic"](around:$radius,$lat,$lon);
-  way["amenity"="clinic"](around:$radius,$lat,$lon);
-);
-out center;
-''';
+    if (permission == LocationPermission.deniedForever) {
+      setState(() {
+        _locationError = true;
+        _locationErrorMessage = 'Location permission permanently denied. Enable it in device Settings.';
+        _loading = false;
+      });
+      return;
+    }
 
     try {
-      final response = await http.post(
-        Uri.parse('https://overpass-api.de/api/interpreter'),
-        body: query,
-      );
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      ).timeout(const Duration(seconds: 12));
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        final elements = data['elements'] as List;
-
-        final List<_Place> fetched = [];
-
-        for (final el in elements) {
-          double? lat;
-          double? lon;
-
-          if (el['type'] == 'node') {
-            lat = el['lat']?.toDouble();
-            lon = el['lon']?.toDouble();
-          } else if (el['type'] == 'way' && el['center'] != null) {
-            lat = el['center']['lat']?.toDouble();
-            lon = el['center']['lon']?.toDouble();
-          }
-
-          if (lat == null || lon == null) continue;
-
-          final tags = el['tags'] ?? {};
-          final amenity = tags['amenity'] ?? '';
-          final name = tags['name'] ??
-              tags['name:en'] ??
-              _defaultName(amenity);
-
-          String type;
-          if (amenity == 'hospital' || amenity == 'clinic') {
-            type = 'hospital';
-          } else if (amenity == 'pharmacy') {
-            type = 'pharmacy';
-          } else if (amenity == 'police') {
-            type = 'police';
-          } else {
-            continue;
-          }
-
-          fetched.add(_Place(
-            point: LatLng(lat, lon),
-            name: name,
-            type: type,
-          ));
-        }
-
-        if (!mounted) return;
-        setState(() => _places = fetched);
-      }
+      if (!mounted) return;
+      setState(() {
+        _currentPosition = LatLng(pos.latitude, pos.longitude);
+        _locationError = false;
+        _loading = false;
+      });
+      _mapController.move(_currentPosition!, 15);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load nearby places: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loadingPlaces = false);
+      if (!mounted) return;
+      setState(() {
+        _locationError = true;
+        _locationErrorMessage = 'Could not get your location: $e';
+        _loading = false;
+      });
     }
   }
 
-  String _defaultName(String amenity) {
-    switch (amenity) {
-      case 'hospital': return 'Hospital';
-      case 'clinic':   return 'Clinic';
-      case 'pharmacy': return 'Pharmacy';
-      case 'police':   return 'Police Station';
-      default:         return 'Place';
+  double? _distanceTo(LatLng point) {
+    if (_currentPosition == null) return null;
+    return Geolocator.distanceBetween(
+      _currentPosition!.latitude,
+      _currentPosition!.longitude,
+      point.latitude,
+      point.longitude,
+    );
+  }
+
+  String _formatDistance(double? meters) {
+    if (meters == null) return '';
+    if (meters < 1000) return '${meters.round()} m away';
+    return '${(meters / 1000).toStringAsFixed(1)} km away';
+  }
+
+  List<SafeZone> get _filteredPlaces {
+    final filtered = _activeFilter == 'all'
+        ? List<SafeZone>.from(hargeisaSafeZones)
+        : hargeisaSafeZones.where((p) => p.type.name == _activeFilter).toList();
+
+    if (_currentPosition != null) {
+      filtered.sort((a, b) {
+        final da = _distanceTo(a.location) ?? double.infinity;
+        final db = _distanceTo(b.location) ?? double.infinity;
+        return da.compareTo(db);
+      });
     }
+
+    return filtered;
   }
 
-  List<_Place> get _filteredPlaces {
-    if (_activeFilter == 'all') return _places;
-    return _places.where((p) => p.type == _activeFilter).toList();
-  }
-
-  Color _colorFor(String type) {
+  Color _colorFor(SafeZoneType type) {
     switch (type) {
-      case 'hospital': return Colors.red;
-      case 'pharmacy': return Colors.green;
-      case 'police':   return Colors.indigo;
-      default:         return kBlue;
+      case SafeZoneType.hospital:
+        return Colors.red;
+      case SafeZoneType.clinic:
+        return Colors.green;
+      case SafeZoneType.pharmacy:
+        return kBlue;
+      case SafeZoneType.police:
+        return Colors.indigo;
     }
   }
 
-  IconData _iconFor(String type) {
+  IconData _iconFor(SafeZoneType type) {
     switch (type) {
-      case 'hospital': return Icons.local_hospital;
-      case 'pharmacy': return Icons.local_pharmacy;
-      case 'police':   return Icons.local_police;
-      default:         return Icons.place;
+      case SafeZoneType.hospital:
+        return Icons.local_hospital;
+      case SafeZoneType.clinic:
+        return Icons.medical_services;
+      case SafeZoneType.pharmacy:
+        return Icons.local_pharmacy;
+      case SafeZoneType.police:
+        return Icons.local_police;
+    }
+  }
+
+  String _labelFor(SafeZoneType type) {
+    switch (type) {
+      case SafeZoneType.hospital:
+        return 'Hospital';
+      case SafeZoneType.clinic:
+        return 'Clinic';
+      case SafeZoneType.pharmacy:
+        return 'Pharmacy';
+      case SafeZoneType.police:
+        return 'Police';
     }
   }
 
   void _moveTo(LatLng point) {
     _mapController.move(point, 17);
+  }
+
+  Future<void> _startNavigation(SafeZone zone) async {
+    final lat = zone.location.latitude;
+    final lng = zone.location.longitude;
+
+    final googleNavUri = Uri.parse('google.navigation:q=$lat,$lng&mode=d');
+    final webUri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+    );
+
+    try {
+      if (await canLaunchUrl(googleNavUri)) {
+        await launchUrl(googleNavUri);
+      } else {
+        await launchUrl(webUri, mode: LaunchMode.externalApplication);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open Google Maps: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -211,32 +210,21 @@ out center;
       backgroundColor: kBackground,
       body: Column(
         children: [
-          // ── Header ──────────────────────────────────────────────────────
           _buildHeader(),
-
-          // ── Map ──────────────────────────────────────────────────────────
           Expanded(
             flex: 5,
             child: Stack(
               children: [
                 FlutterMap(
                   mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: 15,
-                  ),
+                  options: MapOptions(initialCenter: center, initialZoom: 15),
                   children: [
                     TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.example.bsafe',
                     ),
-
-                    // ── Route roads are shown by OSM tiles automatically ──
-
                     MarkerLayer(
                       markers: [
-                        // My location
                         if (_currentPosition != null)
                           Marker(
                             point: _currentPosition!,
@@ -245,17 +233,14 @@ out center;
                             child: Container(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: kBlue.withOpacity(0.2),
+                                color: kBlue.withValues(alpha: 0.2),
                                 border: Border.all(color: kBlue, width: 2),
                               ),
-                              child: const Icon(Icons.person_pin_circle,
-                                  color: kBlue, size: 30),
+                              child: const Icon(Icons.person_pin_circle, color: kBlue, size: 30),
                             ),
                           ),
-
-                        // Nearby places
                         ..._filteredPlaces.map((p) => Marker(
-                              point: p.point,
+                              point: p.location,
                               width: 44,
                               height: 44,
                               child: GestureDetector(
@@ -263,12 +248,10 @@ out center;
                                 child: Container(
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: _colorFor(p.type).withOpacity(0.15),
-                                    border: Border.all(
-                                        color: _colorFor(p.type), width: 2),
+                                    color: _colorFor(p.type).withValues(alpha: 0.15),
+                                    border: Border.all(color: _colorFor(p.type), width: 2),
                                   ),
-                                  child: Icon(_iconFor(p.type),
-                                      color: _colorFor(p.type), size: 22),
+                                  child: Icon(_iconFor(p.type), color: _colorFor(p.type), size: 22),
                                 ),
                               ),
                             )),
@@ -277,47 +260,14 @@ out center;
                   ],
                 ),
 
-                // ── Loading indicator ──────────────────────────────────
-                if (_loadingPlaces)
-                  Positioned(
-                    top: 12,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: kCardWhite,
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                                color: kNavy.withOpacity(0.1),
-                                blurRadius: 8)
-                          ],
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: kBlue),
-                            ),
-                            SizedBox(width: 8),
-                            Text('Finding nearby places...',
-                                style: TextStyle(
-                                    color: kTextDark,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500)),
-                          ],
-                        ),
-                      ),
+                if (_loading)
+                  Container(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    child: const Center(
+                      child: CircularProgressIndicator(color: kBlue),
                     ),
                   ),
 
-                // ── My location FAB ────────────────────────────────────
                 Positioned(
                   top: 12,
                   right: 12,
@@ -332,30 +282,13 @@ out center;
                     child: const Icon(Icons.my_location, color: kBlue),
                   ),
                 ),
-
-                // ── Refresh FAB ────────────────────────────────────────
-                Positioned(
-                  top: 60,
-                  right: 12,
-                  child: FloatingActionButton.small(
-                    heroTag: 'refresh',
-                    backgroundColor: kCardWhite,
-                    onPressed: () {
-                      if (_currentPosition != null) {
-                        _fetchNearbyPlaces(_currentPosition!);
-                      }
-                    },
-                    child: const Icon(Icons.refresh, color: kPink),
-                  ),
-                ),
               ],
             ),
           ),
 
-          // ── Filter Chips ─────────────────────────────────────────────────
           _buildFilterChips(),
+          if (_locationError) _buildLocationErrorBanner(),
 
-          // ── Place List ───────────────────────────────────────────────────
           Expanded(
             flex: 3,
             child: _buildPlaceList(),
@@ -365,7 +298,6 @@ out center;
     );
   }
 
-  // ─── Header ───────────────────────────────────────────────────────────────
   Widget _buildHeader() {
     return Container(
       width: double.infinity,
@@ -377,7 +309,7 @@ out center;
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft:  Radius.circular(28),
+          bottomLeft: Radius.circular(28),
           bottomRight: Radius.circular(28),
         ),
       ),
@@ -386,27 +318,20 @@ out center;
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.shield_rounded,
-                color: Colors.white, size: 24),
+            child: const Icon(Icons.shield_rounded, color: Colors.white, size: 24),
           ),
           const SizedBox(width: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Safe Zones',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
               Text(
-                _places.isEmpty
-                    ? 'Finding nearby places...'
-                    : '${_places.length} places found nearby',
-                style: TextStyle(
-                    color: Colors.white.withOpacity(0.75), fontSize: 13),
+                '${_filteredPlaces.length} places nearby',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13),
               ),
             ],
           ),
@@ -415,13 +340,36 @@ out center;
     );
   }
 
-  // ─── Filter Chips ─────────────────────────────────────────────────────────
+  Widget _buildLocationErrorBanner() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(_locationErrorMessage,
+                style: TextStyle(color: Colors.orange.shade800, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFilterChips() {
     final filters = [
-      {'key': 'all',      'label': 'All',      'icon': Icons.place},
-      {'key': 'hospital', 'label': 'Hospital', 'icon': Icons.local_hospital},
-      {'key': 'pharmacy', 'label': 'Pharmacy', 'icon': Icons.local_pharmacy},
-      {'key': 'police',   'label': 'Police',   'icon': Icons.local_police},
+      {'key': 'all', 'label': 'All', 'icon': Icons.place},
+      {'key': SafeZoneType.hospital.name, 'label': 'Hospital', 'icon': Icons.local_hospital},
+      {'key': SafeZoneType.clinic.name, 'label': 'Clinic', 'icon': Icons.medical_services},
+      {'key': SafeZoneType.pharmacy.name, 'label': 'Pharmacy', 'icon': Icons.local_pharmacy},
+      {'key': SafeZoneType.police.name, 'label': 'Police', 'icon': Icons.local_police},
     ];
 
     return Container(
@@ -438,19 +386,15 @@ out center;
                 onTap: () => setState(() => _activeFilter = f['key'] as String),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: active ? kBlue : kBackground,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                        color: active ? kBlue : kBlue.withOpacity(0.2)),
+                    border: Border.all(color: active ? kBlue : kBlue.withValues(alpha: 0.2)),
                   ),
                   child: Row(
                     children: [
-                      Icon(f['icon'] as IconData,
-                          size: 14,
-                          color: active ? Colors.white : kTextMuted),
+                      Icon(f['icon'] as IconData, size: 14, color: active ? Colors.white : kTextMuted),
                       const SizedBox(width: 6),
                       Text(f['label'] as String,
                           style: TextStyle(
@@ -468,24 +412,17 @@ out center;
     );
   }
 
-  // ─── Place List ───────────────────────────────────────────────────────────
   Widget _buildPlaceList() {
     final places = _filteredPlaces;
-
-    if (_loadingPlaces) {
-      return const Center(
-          child: CircularProgressIndicator(color: kBlue));
-    }
 
     if (places.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.search_off, color: kTextMuted.withOpacity(0.4), size: 40),
+            Icon(Icons.search_off, color: kTextMuted.withValues(alpha: 0.4), size: 40),
             const SizedBox(height: 8),
-            const Text('No places found nearby',
-                style: TextStyle(color: kTextMuted, fontSize: 13)),
+            const Text('No places found', style: TextStyle(color: kTextMuted, fontSize: 13)),
           ],
         ),
       );
@@ -497,20 +434,16 @@ out center;
       itemBuilder: (context, i) {
         final p = places[i];
         return GestureDetector(
-          onTap: () => _moveTo(p.point),
+          onTap: () => _moveTo(p.location),
           child: Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: kCardWhite,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                  color: _colorFor(p.type).withOpacity(0.15)),
+              border: Border.all(color: _colorFor(p.type).withValues(alpha: 0.15)),
               boxShadow: [
-                BoxShadow(
-                    color: kNavy.withOpacity(0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2)),
+                BoxShadow(color: kNavy.withValues(alpha: 0.05), blurRadius: 6, offset: const Offset(0, 2)),
               ],
             ),
             child: Row(
@@ -518,11 +451,10 @@ out center;
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: _colorFor(p.type).withOpacity(0.1),
+                    color: _colorFor(p.type).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(_iconFor(p.type),
-                      color: _colorFor(p.type), size: 20),
+                  child: Icon(_iconFor(p.type), color: _colorFor(p.type), size: 20),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -530,25 +462,27 @@ out center;
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(p.name,
-                          style: const TextStyle(
-                              color: kTextDark,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13),
+                          style: const TextStyle(color: kTextDark, fontWeight: FontWeight.w600, fontSize: 13),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
                       const SizedBox(height: 2),
-                      Text(
-                        p.type[0].toUpperCase() + p.type.substring(1),
-                        style: TextStyle(
-                            color: _colorFor(p.type),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500),
+                      Row(
+                        children: [
+                          Text(_labelFor(p.type),
+                              style: TextStyle(color: _colorFor(p.type), fontSize: 11, fontWeight: FontWeight.w500)),
+                          if (_currentPosition != null) ...[
+                            const SizedBox(width: 6),
+                            Text('•', style: TextStyle(color: kTextMuted.withValues(alpha: 0.4), fontSize: 11)),
+                            const SizedBox(width: 6),
+                            Text(_formatDistance(_distanceTo(p.location)),
+                                style: TextStyle(color: kTextMuted, fontSize: 11)),
+                          ],
+                        ],
                       ),
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right,
-                    color: kTextMuted.withOpacity(0.5)),
+                Icon(Icons.chevron_right, color: kTextMuted.withValues(alpha: 0.5)),
               ],
             ),
           ),
@@ -557,8 +491,7 @@ out center;
     );
   }
 
-  // ─── Place Info Bottom Sheet ───────────────────────────────────────────────
-  void _showPlaceInfo(_Place p) {
+  void _showPlaceInfo(SafeZone p) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -574,50 +507,47 @@ out center;
             Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(4),
-              ),
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(4)),
             ),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: _colorFor(p.type).withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(_iconFor(p.type),
-                  color: _colorFor(p.type), size: 32),
+              decoration: BoxDecoration(color: _colorFor(p.type).withValues(alpha: 0.1), shape: BoxShape.circle),
+              child: Icon(_iconFor(p.type), color: _colorFor(p.type), size: 32),
             ),
             const SizedBox(height: 14),
             Text(p.name,
-                style: const TextStyle(
-                    color: kTextDark,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold),
+                style: const TextStyle(color: kTextDark, fontSize: 18, fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            Text(
-              p.type[0].toUpperCase() + p.type.substring(1),
-              style: TextStyle(color: _colorFor(p.type), fontSize: 13),
-            ),
+            Text(_labelFor(p.type), style: TextStyle(color: _colorFor(p.type), fontSize: 13)),
+            if (p.address != null) ...[
+              const SizedBox(height: 6),
+              Text(p.address!, style: const TextStyle(color: kTextMuted, fontSize: 12), textAlign: TextAlign.center),
+            ],
+            if (p.phone != null) ...[
+              const SizedBox(height: 4),
+              Text(p.phone!, style: const TextStyle(color: kTextMuted, fontSize: 12)),
+            ],
+            if (_currentPosition != null) ...[
+              const SizedBox(height: 4),
+              Text(_formatDistance(_distanceTo(p.location)), style: const TextStyle(color: kTextMuted, fontSize: 12)),
+            ],
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: kBlue,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                  backgroundColor: kPink,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: () {
                   Navigator.pop(context);
-                  _moveTo(p.point);
+                  _startNavigation(p);
                 },
                 icon: const Icon(Icons.navigation, color: Colors.white),
-                label: const Text('Show on Map',
-                    style: TextStyle(color: Colors.white)),
+                label: const Text('Navigate', style: TextStyle(color: Colors.white)),
               ),
             ),
             const SizedBox(height: 8),

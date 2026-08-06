@@ -169,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   height: 64,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                   ),
                   child: const Icon(Icons.shield,
                       color: Colors.white, size: 34),
@@ -188,7 +188,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Text(
                   "Welcome back 👋",
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                     fontSize: 15,
                   ),
                 ),
@@ -228,7 +228,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide:
-                            BorderSide(color: kBlue.withOpacity(0.15)),
+                            BorderSide(color: kBlue.withValues(alpha: 0.15)),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -275,7 +275,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide:
-                            BorderSide(color: kBlue.withOpacity(0.15)),
+                            BorderSide(color: kBlue.withValues(alpha: 0.15)),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -312,7 +312,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: kBlue.withOpacity(0.35),
+                            color: kBlue.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 5),
                           ),
@@ -344,7 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(
                     children: [
                       Expanded(
-                          child: Divider(color: kTextMuted.withOpacity(0.3))),
+                          child: Divider(color: kTextMuted.withValues(alpha: 0.3))),
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: Text("OR",
@@ -354,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 fontSize: 12)),
                       ),
                       Expanded(
-                          child: Divider(color: kTextMuted.withOpacity(0.3))),
+                          child: Divider(color: kTextMuted.withValues(alpha: 0.3))),
                     ],
                   ),
 
@@ -368,7 +368,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: loading ? null : _handleGoogleLogin,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: kCardWhite,
-                        side: BorderSide(color: kBlue.withOpacity(0.3)),
+                        side: BorderSide(color: kBlue.withValues(alpha: 0.3)),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                       ),

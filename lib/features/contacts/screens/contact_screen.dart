@@ -120,8 +120,34 @@ class ContactsScreen extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(0, 50, 20, 0),
                     child: Icon(Icons.contacts_rounded,
-                        size: 64, color: Colors.white.withOpacity(0.12)),
+                        size: 64, color: Colors.white.withValues(alpha: 0.12)),
                   ),
+                ),
+              ),
+            ),
+          ),
+
+          // ── Info banner about favorites ───────────────────────────────────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: kPinkLight,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.star_rounded, color: kPink, size: 20),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        "Star a contact to share your live location with them during an SOS.",
+                        style: TextStyle(color: kTextDark, fontSize: 12, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -218,7 +244,7 @@ class ContactsScreen extends StatelessWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: contacts.length,
-                        separatorBuilder: (_, __) =>
+                        separatorBuilder: (_, _) =>
                             const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final contact = contacts[index];
@@ -226,14 +252,19 @@ class ContactsScreen extends StatelessWidget {
                           final initial = name.isNotEmpty
                               ? name[0].toUpperCase()
                               : '?';
+                          final data = contact.data() as Map<String, dynamic>;
+                          final isFavorite = data['favorite'] == true;
 
                           return Container(
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(20),
+                              border: isFavorite
+                                  ? Border.all(color: kPink.withValues(alpha: 0.4), width: 1.5)
+                                  : null,
                               boxShadow: [
                                 BoxShadow(
-                                  color: kBlue.withOpacity(0.07),
+                                  color: kBlue.withValues(alpha: 0.07),
                                   blurRadius: 12,
                                   offset: const Offset(0, 4),
                                 ),
@@ -264,13 +295,24 @@ class ContactsScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              title: Text(
-                                name,
-                                style: const TextStyle(
-                                  color: kTextDark,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      name,
+                                      style: const TextStyle(
+                                        color: kTextDark,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (isFavorite) ...[
+                                    const SizedBox(width: 6),
+                                    const Icon(Icons.star_rounded, color: kPink, size: 16),
+                                  ],
+                                ],
                               ),
                               subtitle: Padding(
                                 padding: const EdgeInsets.only(top: 3),
@@ -290,6 +332,28 @@ class ContactsScreen extends StatelessWidget {
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  // ── Favorite Toggle ──────────────────────
+                                  _ActionButton(
+                                    icon: isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+                                    color: kPink,
+                                    bgColor: kPinkLight,
+                                    onTap: () async {
+                                      try {
+                                        await _contactService.toggleFavorite(
+                                            contact.id, isFavorite);
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('Could not update favorite: $e'),
+                                              backgroundColor: Colors.red,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                                  const SizedBox(width: 6),
                                   // ── Edit Button ──────────────────────────
                                   _ActionButton(
                                     icon: Icons.edit_outlined,
@@ -308,12 +372,12 @@ class ContactsScreen extends StatelessWidget {
                                       );
                                     },
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
                                   // ── Delete Button ────────────────────────
                                   _ActionButton(
                                     icon: Icons.delete_outline_rounded,
-                                    color: kPink,
-                                    bgColor: kPinkLight,
+                                    color: Colors.grey.shade600,
+                                    bgColor: Colors.grey.shade100,
                                     onTap: () => _confirmDelete(
                                         context, contact.id, name),
                                   ),

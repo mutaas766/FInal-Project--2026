@@ -283,7 +283,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                           ? Icons.edit_note_rounded
                           : Icons.person_add_alt_1_rounded,
                       size: 72,
-                      color: Colors.white.withOpacity(0.12),
+                      color: Colors.white.withValues(alpha: 0.12),
                     ),
                   ),
                 ),
@@ -302,7 +302,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                   Center(
                     child: ValueListenableBuilder(
                       valueListenable: _nameController,
-                      builder: (_, __, ___) {
+                      builder: (_, _, _) {
                         final initial = _nameController.text.isNotEmpty
                             ? _nameController.text[0].toUpperCase()
                             : '?';
@@ -419,7 +419,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                         decoration: BoxDecoration(
                           color: kPinkLight,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: kPink.withOpacity(0.3)),
+                          border: Border.all(color: kPink.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
@@ -450,7 +450,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                         decoration: BoxDecoration(
                           color: kPinkLight,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: kPink.withOpacity(0.3)),
+                          border: Border.all(color: kPink.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
@@ -484,14 +484,14 @@ class _AddContactScreenState extends State<AddContactScreen> {
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor:
-                                  AlwaysStoppedAnimation<Color>(kBlue.withOpacity(0.6)),
+                                  AlwaysStoppedAnimation<Color>(kBlue.withValues(alpha: 0.6)),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Text(
                             'Checking for existing contacts...',
                             style: TextStyle(
-                              color: kTextMuted.withOpacity(0.7),
+                              color: kTextMuted.withValues(alpha: 0.7),
                               fontSize: 12,
                             ),
                           ),
@@ -577,7 +577,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                           side: BorderSide(
-                              color: kBlue.withOpacity(0.3)),
+                              color: kBlue.withValues(alpha: 0.3)),
                         ),
                       ),
                       child: const Text(
@@ -612,7 +612,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
     );
   }
 
-  // ─── Text Field ───────────────────────────────────────────────────────────
+  // ─── Text Field ────────────────────────────────────────────────────────
   Widget _buildTextField({
     required TextEditingController controller,
     required FocusNode focusNode,
@@ -623,7 +623,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
   }) {
     return ValueListenableBuilder(
       valueListenable: controller,
-      builder: (_, __, ___) {
+      builder: (_, _, _) {
         final isFilled = controller.text.isNotEmpty;
         return TextField(
           controller: controller,
@@ -655,7 +655,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
               borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide(
                   color: isFilled
-                      ? kBlue.withOpacity(0.4)
+                      ? kBlue.withValues(alpha: 0.4)
                       : Colors.grey.shade200),
             ),
             focusedBorder: OutlineInputBorder(
